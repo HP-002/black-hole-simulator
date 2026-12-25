@@ -360,7 +360,11 @@ physically bigger hole would really turn slower.
 
 **Winding.** Differential rotation shears any pattern into ever-tighter
 spirals. Real disks have this too, and turbulence keeps making new clumps.
-Ours doesn't, so after many inner orbits the inner disk becomes fine rings.
+Here two noise patterns take turns (`gasLayer` in `BlackHole3D.cpp`). Each
+lives for 120 rs/c (24 s), fades in and out, and restarts unwound with new
+noise. They are half a lifetime apart, with weights |sin| and |cos|. The
+squares add up to 1, so the contrast of the mix doesn't pulse. A pattern has
+zero weight when it restarts, so there is no jump.
 
 **Simplifications:**
 

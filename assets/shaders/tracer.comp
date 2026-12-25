@@ -24,9 +24,9 @@ uniform vec3 uFluxRoots;
 uniform vec3 uFluxCoefficients;
 uniform float uFluxScale; // flux at temperature 1
 uniform samplerCube uSkybox;
-// Coordinate time in rs / c, split so large times keep float precision
-uniform float uTimeChunks; // whole multiple of the chunk length
-uniform float uTimeRest;   // [0, chunk length)
+// Two gas patterns take turns, see gasLayer in BlackHole3D.cpp. Per pattern:
+// x = age (rs / c), y = weight, z = offset in noise space
+uniform vec3 uGasLayers[2];
 
 // Mirrors physics/Kerr.cpp and physics/AccretionDisk.cpp
 const float kStepFraction = 0.05; // step length / r
@@ -37,7 +37,6 @@ const float kNoiseRadial = 2.0; // noise cells per rs, outwards
 const float kNoiseAround = 3.0; // noise-space circle radius
 const float kNoiseDepth = 1.0;  // density swing
 const float kMaxRadiance = 1e4; // bloom sums 6 levels; stays under half max
-const float kTwoPi = 6.28318530718;
 
 // a of the hole the rays are traced in: tracing backwards in time is
 // tracing forwards in the time-reversed hole, which spins the other way
@@ -186,16 +185,19 @@ float azimuth(vec3 hit, float r) {
 
 // Gas clumps carried round at the local Keplerian rate
 float diskDensity(vec3 hit, float r) {
-    // Subtract the turn so far to get the start angle. Big chunk part only
-    // changes every chunk; wrap it before adding the rest
     float rs = 2.0 * uMass;
     float rate = angularVelocity(r) * rs; // rad per rs / c
-    float turned = mod(rate * uTimeChunks, kTwoPi) + rate * uTimeRest;
-    float angle = azimuth(hit, r) - turned;
-    // Circle in noise space: seamless in angle
-    vec3 p = vec3(r / rs * kNoiseRadial, kNoiseAround * cos(angle),
-                  kNoiseAround * sin(angle));
-    return max(1.0 + kNoiseDepth * (2.0 * fbm(p) - 1.0), 0.0);
+    float phi = azimuth(hit, r);
+    float swing = 0.0;
+    for (int i = 0; i < 2; ++i) {
+        // Subtract the turn since the pattern's birth to get the start angle
+        float angle = phi - rate * uGasLayers[i].x;
+        // Circle in noise space: seamless in angle
+        vec3 p = vec3(r / rs * kNoiseRadial + uGasLayers[i].z,
+                      kNoiseAround * cos(angle), kNoiseAround * sin(angle));
+        swing += uGasLayers[i].y * (2.0 * fbm(p) - 1.0);
+    }
+    return max(1.0 + kNoiseDepth * swing, 0.0);
 }
 
 // Linear HDR radiance; tone mapped later

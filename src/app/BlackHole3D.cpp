@@ -4,6 +4,8 @@
 #include "physics/Kerr.hpp"
 #include "render/StarField.hpp"
 
+#include <glm/gtc/constants.hpp>
+
 #include <cmath>
 
 namespace {
@@ -27,8 +29,22 @@ constexpr float kMaxExposure = 16.0f;
 constexpr float kExposureRate = 1.0f; // log(exposure) per second
 constexpr float kBloomStrength = 0.1f; // bloom sums 6 levels
 constexpr float kTimeScale = 5.0f;     // rs / c per second; inner orbit ~9 s
-constexpr double kTimeChunk = 1024.0;  // rs / c; see uTimeChunks in tracer.comp
+constexpr double kGasLifetime = 120.0; // rs / c a gas pattern lasts
 const glm::vec3 kStartPosition(0.0f, 2.0f, 20.0f);
+
+// Rotation winds a gas pattern into ever finer rings, so patterns are
+// replaced: each fades in, out and restarts with new noise, the two half a
+// lifetime apart. (age, weight, noise offset) of pattern i at time (rs / c).
+glm::vec3 gasLayer(int i, double time) {
+    const double lives = time / kGasLifetime + 0.5 * i;
+    const double count = std::floor(lives);
+    const double phase = lives - count;
+    // sin^2 + cos^2 = 1 over the two: the contrast stays the same
+    const double weight = std::sin(glm::pi<double>() * phase);
+    // Wraps after 64 lives to keep float precision
+    const double offset = 37.0 * std::fmod(2.0 * count + i, 128.0);
+    return glm::vec3(phase * kGasLifetime, weight, offset);
+}
 
 } // namespace
 
@@ -147,9 +163,8 @@ void BlackHole3D::render(glm::ivec2 framebufferSize) {
     tracer_.setVec3("uFluxCoefficients", glm::vec3(disk.fluxCoefficients()));
     tracer_.setFloat("uFluxScale", static_cast<float>(disk.fluxScale()));
     tracer_.setInt("uSkybox", 0);
-    const double chunks = std::floor(time_ / kTimeChunk) * kTimeChunk;
-    tracer_.setFloat("uTimeChunks", static_cast<float>(chunks));
-    tracer_.setFloat("uTimeRest", static_cast<float>(time_ - chunks));
+    tracer_.setVec3("uGasLayers[0]", gasLayer(0, time_));
+    tracer_.setVec3("uGasLayers[1]", gasLayer(1, time_));
 
     skybox_.bind(0);
     image_.bindImage(0, GL_WRITE_ONLY);
