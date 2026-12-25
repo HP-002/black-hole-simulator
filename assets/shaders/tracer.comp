@@ -40,9 +40,10 @@ const int kDiskSamples = 4;     // per ray step inside the gas
 const float kMinTransmittance = 0.005; // below: nothing behind shows
 const float kDiskPeakKelvin = 3400.0; // artistic; real disks emit X-rays
 const float kDiskBrightness = 0.35;
-const float kNoiseRadial = 2.0; // noise cells per rs, outwards
+const float kNoiseRadial = 3.0; // noise cells per rs, outwards
 const float kNoiseAround = 3.0; // noise-space circle radius
-const float kNoiseDepth = 1.0;  // density swing
+const float kNoiseHeight = 0.5; // noise cells per scale height
+const float kNoiseDepth = 4.0;  // swing of log(density)
 const float kMaxRadiance = 1e4; // bloom sums 6 levels; stays under half max
 
 // a of the hole the rays are traced in: tracing backwards in time is
@@ -205,8 +206,8 @@ float diskDensity(vec3 pos, float r) {
     float rs = 2.0 * uMass;
     float rate = angularVelocity(r) * rs; // rad per rs / c
     float phi = azimuth(pos, r);
-    // Circle in noise space: seamless in angle.
-    float circle = kNoiseAround;
+    // Circle in noise space: seamless in angle. Height sets its radius
+    float circle = kNoiseAround + kNoiseHeight * pos.y / (kDiskAspect * r);
     float swing = 0.0;
     for (int i = 0; i < 2; ++i) {
         // Subtract the turn since the pattern's birth to get the start angle
@@ -215,7 +216,8 @@ float diskDensity(vec3 pos, float r) {
                       circle * cos(angle), circle * sin(angle));
         swing += uGasLayers[i].y * (2.0 * fbm(p) - 1.0);
     }
-    return max(1.0 + kNoiseDepth * swing, 0.0);
+    // Log-normal, as in turbulent gas: dense knots, thin gaps
+    return exp(kNoiseDepth * swing);
 }
 
 // Radius the gas at pos orbits at: r of the equator point below it
@@ -270,7 +272,7 @@ void crossGas(vec3 from, vec3 to, float dt, float lambda, float cameraEnergy,
         }
         float density = diskDensity(pos, r);
         float passed = exp(-depth * density);
-        light += transmittance * (1.0 - passed) * density *
+        light += transmittance * (1.0 - passed) * sqrt(density) *
                  gasColor(r, energy, cameraEnergy);
         transmittance *= passed;
     }
