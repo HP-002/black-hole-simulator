@@ -239,13 +239,34 @@ sign. E = 0 exactly is drawn black.
 
 ## 7. The accretion disk
 
-A thin, opaque disk in the plane y = 0, from the **prograde ISCO** to 12 rs.
+A layer of gas around the plane y = 0, from the **prograde ISCO** to 12 rs.
 At spin 0 the ISCO is 3 rs. With the spin it moves in, to 0.62 rs at 0.998.
-Against the spin it moves out, to 4.5 rs at −0.998. A ray shows the disk the
-first time it crosses the plane inside those radii. Rays that cross outside
-them go on, which is how the far side of the disk appears lensed over the
-top of the shadow. In the equator, the Kerr–Schild r of a hit point is
-√(x² + z² − a²).
+Against the spin it moves out, to 4.5 rs at −0.998. Rays that miss the gas go on, which is how the far side of
+the disk appears lensed over the top of the shadow.
+
+**The gas layer** (`AccretionDisk::absorption`, `smoothAbsorption`). In
+height the gas is a Gaussian with scale height H = 0.018 r. Straight through,
+the smooth disk has optical depth τ₀ = 2.5, fading to 0 over the first 15% of
+the inner radius and the last 40% of the outer radius:
+
+    κ(r, y) = τ₀(r) exp(−y² / 2H²) / (H √(2π))
+
+Gas above or below the plane moves with the gas in the equator right under
+it, at r = √(x² + z² − a²). That is an approximation: it is good while the
+disk is thin (H ≪ r).
+
+**Light through the gas** (`crossGas`). Each ray step inside |y| < 3H is cut
+into 4 samples along a straight line, front to back. A sample of optical
+depth Δτ adds light S (1 − e^(−Δτ)) and dims everything behind it by
+e^(−Δτ), where S is the opaque-gas color below. The length that counts is
+the one the gas sees, not the coordinate length. For a photon that is its
+energy in the gas frame times the affine step:
+
+    Δτ = κ E_gas Δλ,   E_gas = −p·u = u^t (1 − Ω λ_y)
+
+(λ_y = L_y / E, called λ below). So gas moving toward the camera looks more
+transparent and gas moving away more opaque. A ray stops when less than 0.5%
+of the light behind it would get through.
 
 **Temperature** (`AccretionDisk::flux`, `temperature`). The disk follows the
 relativistic thin-disk model of Novikov & Thorne. Its flux comes from Page &
@@ -300,7 +321,7 @@ photon's L, because tracing reverses it. Gas moving toward the camera has
 
 **Brightness.** A blackbody at temperature T that is shifted by g looks like
 a blackbody at gT. Its total intensity scales as g⁴ (I_ν/ν³ is invariant
-along a ray), so the pixel is
+along a ray), so opaque gas has the color
 
     blackbody(g T) × (g T)⁴
 
@@ -313,7 +334,8 @@ and whiter than the receding side.
     F ∝ −Ω' / (r (E − ΩL)²) ∫ (E − ΩL) L' dr
 
 done numerically from the circular-orbit E, L, Ω at spins 0, 0.7, −0.5 and
-0.998. The gas 4-velocity has unit length in the Boyer–Lindquist metric. The
+0.998. The absorption, summed over height, gives the optical depth. The gas
+4-velocity has unit length in the Boyer–Lindquist metric. The
 spin-0 redshift and Doppler limits from Phase 4 still hold.
 
 ## 8. Disk animation
@@ -328,13 +350,16 @@ prograde orbits a little slower at the same r, but they reach further in.
 The inner disk turns much faster than the outer disk (Ω ∝ r^(-3/2)).
 
 **The gas pattern** (`tracer.comp`, `diskDensity`) is fractal value noise.
-It is sampled on a circle in noise space, so it has no seam in angle. At each
-hit it is looked up at the angle the gas had at t = 0:
+It is sampled on a circle in noise space, so it has no seam in angle. The
+height y / H sets the circle's radius, which makes the pattern 3D. At each
+sample it is looked up at the angle the gas had at the pattern's birth:
 
     φ₀ = φ - Ω(r) t
 
 so every radius carries its own clumps around at its own rate. The noise
-scales the emitted brightness (as a density would) but not the temperature.
+sets the logarithm of the density, as in turbulent gas: dense knots with thin,
+see-through gaps. Density scales the optical depth. The emitted light also
+goes up with its square root, which is artistic. The temperature is smooth.
 φ is the Boyer–Lindquist angle (`Kerr::azimuth`), which a circular orbit
 turns through at rate Ω. The Cartesian angle of the hit point is off from it
 by an amount that depends on r and the spin:

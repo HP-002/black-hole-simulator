@@ -67,6 +67,11 @@ ctest --test-dir build/mingw-debug --output-on-failure
 | 0 | Stop the spin |
 
 ## Status
+Phase 6: volumetric disk. The disk is a layer of glowing gas instead of a flat
+sheet. Each ray collects light and gets dimmed on its way through, using the
+path length the moving gas sees. Turbulent clumps leave gaps you can look
+through, both edges fade out, and the camera can fly into the gas.
+
 Phase 5: spinning (Kerr) black hole. Rays follow Hamilton's equations in
 Kerr–Schild coordinates on the GPU, and are checked against a double-precision
 CPU reference. The camera is a zero-angular-momentum observer, which can
@@ -97,7 +102,7 @@ GPU (same integrator as the 2D view) against a procedural star-field skybox.
 The camera is an observer hovering in place, so the shadow has the physical
 size: sin(a) = (b_crit / r) sqrt(1 - rs / r), with b_crit ≈ 2.6 rs.
 
-A thin accretion disk (3 to 12 rs) glows with the thin-disk temperature profile.
+An accretion disk (3 to 12 rs) glows with the thin-disk temperature profile.
 Its color and brightness include Doppler and gravitational shifts (brightness
 ~ g^4), so the side moving toward the camera is brighter. Lensing shows the far
 side of the disk arching over the shadow.
