@@ -2,7 +2,7 @@
 
 #include <glm/glm.hpp>
 
-// Thin disk in the y = 0 plane, orbiting prograde about +y, from the
+// Gas disk around the y = 0 plane, orbiting prograde about +y, from the
 // innermost stable circular orbit out to outerRadius. spin = a / M of the
 // hole; negative means the hole turns against the disk. Radii are
 // Boyer-Lindquist r.
@@ -31,6 +31,16 @@ class AccretionDisk {
     // Observed / emitted photon energy. lambda = L_y / E of the photon,
     // cameraEnergy = energy the camera measures / energy at infinity.
     double redshiftFactor(double r, double lambda, double cameraEnergy) const;
+    // Energy the gas measures / energy at infinity, u^t (1 - Omega lambda).
+    // Also the length the gas sees a ray cover per unit affine parameter.
+    double gasEnergy(double r, double lambda) const;
+
+    // The gas has a Gaussian profile in height y, with this standard deviation
+    double scaleHeight(double r) const;
+    // Optical depth straight through the disk: fades out at both edges
+    double opticalDepth(double r) const;
+    // Absorption per unit length; integrates over y to opticalDepth
+    double absorption(double r, double y) const;
 
     // For the shader's copy of flux():
     // bracket = x - x0 - 1.5 a ln(x / x0)

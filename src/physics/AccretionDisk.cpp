@@ -8,6 +8,17 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
+// Mirrored in tracer.comp
+constexpr double kDiskAspect = 0.018;// scale height / r
+constexpr double kDiskOpacity = 2.5; // optical depth away from the edges
+constexpr double kInnerFade = 0.15;  // fade width / inner radius
+constexpr double kOuterFade = 0.4;   // fade width / outer radius
+
+double smoothstep(double lo, double hi, double x) {
+    const double t = std::fmin(std::fmax((x - lo) / (hi - lo), 0.0), 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 // Peak of flux, from inner up: log-spaced scan, then golden-section search
 template <typename Flux> double peak(const Flux& flux, double inner) {
     double best = inner;
@@ -58,9 +69,9 @@ AccretionDisk::AccretionDisk(double rs, double spin, double outerRadius,
       outer_(outerRadius), x0_(std::sqrt(inner_ / mass_)) {
     // Roots of x^3 - 3x + 2 spin (Page & Thorne 1974)
     const double third = std::acos(spin) / 3.0;
-    roots_ = glm::dvec3(2.0 * std::cos(third - kPi / 3.0),
-                        2.0 * std::cos(third + kPi / 3.0),
-                        -2.0 * std::cos(third));
+    roots_ =
+        glm::dvec3(2.0 * std::cos(third - kPi / 3.0),
+                   2.0 * std::cos(third + kPi / 3.0), -2.0 * std::cos(third));
     for (int i = 0; i < 3; ++i) {
         const double xi = roots_[i];
         const double xj = roots_[(i + 1) % 3];
@@ -97,8 +108,8 @@ double AccretionDisk::flux(double r) const {
     const double x = std::sqrt(r / mass_);
     double bracket = x - x0_ - 1.5 * spin_ * std::log(x / x0_);
     for (int i = 0; i < 3; ++i) {
-        bracket -= coefficients_[i] *
-                   std::log((x - roots_[i]) / (x0_ - roots_[i]));
+        bracket -=
+            coefficients_[i] * std::log((x - roots_[i]) / (x0_ - roots_[i]));
     }
     const double x2 = x * x;
     return bracket / (x2 * x2 * (x2 * x - 3.0 * x + 2.0 * spin_));
@@ -110,7 +121,25 @@ double AccretionDisk::temperature(double r) const {
 
 double AccretionDisk::redshiftFactor(double r, double lambda,
                                      double cameraEnergy) const {
-    // E_emit = -p . u = E u^t (1 - Omega lambda)
-    return cameraEnergy /
-           (orbitTimeRate(r) * (1.0 - angularVelocity(r) * lambda));
+    return cameraEnergy / gasEnergy(r, lambda);
+}
+
+double AccretionDisk::gasEnergy(double r, double lambda) const {
+    // -p . u with E = 1
+    return orbitTimeRate(r) * (1.0 - angularVelocity(r) * lambda);
+}
+
+double AccretionDisk::scaleHeight(double r) const {
+    return kDiskAspect * r;
+}
+
+double AccretionDisk::opticalDepth(double r) const {
+    return kDiskOpacity * smoothstep(inner_, (1.0 + kInnerFade) * inner_, r) *
+           (1.0 - smoothstep((1.0 - kOuterFade) * outer_, outer_, r));
+}
+
+double AccretionDisk::absorption(double r, double y) const {
+    const double h = scaleHeight(r);
+    return opticalDepth(r) * std::exp(-0.5 * y * y / (h * h)) /
+           (h * std::sqrt(2.0 * kPi));
 }

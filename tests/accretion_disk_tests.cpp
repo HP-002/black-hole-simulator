@@ -80,7 +80,9 @@ double orbitAngularMomentum(double r, double a) {
     return (r * r - 2.0 * a * sr + a * a) /
            (std::pow(r, 0.75) * std::sqrt(r * sr - 3.0 * sr + 2.0 * a));
 }
-double orbitOmega(double r, double a) { return 1.0 / (r * std::sqrt(r) + a); }
+double orbitOmega(double r, double a) {
+    return 1.0 / (r * std::sqrt(r) + a);
+}
 
 void spinHeatsTheInnerDisk() {
     // Same accretion rate: far out, the inner edge stops mattering
@@ -210,14 +212,46 @@ void keplerianRotation() {
 
     // Omega ~ 1 / rs at fixed r / rs: one pattern in units of rs / c
     const AccretionDisk big(2.0, 0.0, 24.0);
-    check(std::abs(big.angularVelocity(12.0) * 2.0 - disk.angularVelocity(6.0)) <
-              1e-12,
+    check(std::abs(big.angularVelocity(12.0) * 2.0 -
+                   disk.angularVelocity(6.0)) < 1e-12,
           "Omega scales as 1 / rs");
 
     // Spin: Omega = 1 / (r^(3/2) + a), M = 1
     const AccretionDisk spinning(2.0, 0.9, 24.0);
     check(std::abs(spinning.angularVelocity(4.0) - 1.0 / 8.9) < 1e-12,
           "Kerr: Omega = sqrt(M) / (r^(3/2) + a sqrt(M))");
+}
+
+void gasLayerProfile() {
+    const AccretionDisk disk(1.0, 0.6, 12.0);
+    check(disk.opticalDepth(disk.innerRadius()) == 0.0 &&
+              disk.opticalDepth(12.0) == 0.0,
+          "no gas at either edge");
+    check(disk.opticalDepth(5.0) > 1.0, "middle of the disk is opaque");
+    for (double r : {2.0, 5.0, 10.0}) {
+        // Straight through, in thin slices
+        const double h = disk.scaleHeight(r);
+        const double dy = h / 100.0;
+        double sum = 0.0;
+        for (int i = -600; i <= 600; ++i) {
+            sum += disk.absorption(r, i * dy) * dy;
+        }
+        check(std::abs(sum - disk.opticalDepth(r)) < 1e-6,
+              "absorption adds up to the optical depth");
+    }
+}
+
+void gasSeesProperLength() {
+    // Flat space limit: a photon covers dl = E d(affine) in any frame, so at
+    // rest far out the ratio is 1, and moving gas sees the Doppler factor
+    const double r = 1e6;
+    const AccretionDisk disk(1.0, 0.0, 2.0 * r);
+    check(std::abs(disk.gasEnergy(r, 0.0) - 1.0) < 1e-5,
+          "far out the gas sees the coordinate length");
+    check(
+        std::abs(disk.gasEnergy(6.0, 2.0) * disk.redshiftFactor(6.0, 2.0, 1.3) -
+                 1.3) < 1e-12,
+        "redshift is camera energy / gas energy");
 }
 
 } // namespace
@@ -233,6 +267,8 @@ int main() {
     redshiftLimits();
     weakFieldDoppler();
     keplerianRotation();
+    gasLayerProfile();
+    gasSeesProperLength();
 
     if (failures == 0) {
         std::printf("All accretion disk tests passed\n");
