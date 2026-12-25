@@ -1,9 +1,10 @@
 #version 430 core
-// uTarget += 3x3 tent blur of the next smaller level
+// uTarget += uSpread * 3x3 tent blur of the next smaller level
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba16f, binding = 0) uniform image2D uTarget;
 
 uniform sampler2D uSource;
+uniform float uSpread; // < 1: wide glow is fainter than tight glow
 
 vec3 tap(vec2 uv, vec2 texel, float x, float y) {
     return textureLod(uSource, uv + vec2(x, y) * texel, 0.0).rgb;
@@ -25,6 +26,7 @@ void main() {
                 tap(uv, texel, -1.0, -1.0) + tap(uv, texel, 1.0, -1.0) +
                 tap(uv, texel, -1.0, 1.0) + tap(uv, texel, 1.0, 1.0);
 
-    vec3 sum = imageLoad(uTarget, pixel).rgb + blur / 16.0;
+    vec3 sum = imageLoad(uTarget, pixel).rgb +
+               uSpread * blur / 16.0;
     imageStore(uTarget, pixel, vec4(sum, 1.0));
 }

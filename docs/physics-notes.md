@@ -383,8 +383,9 @@ This part is rendering, not physics:
 2. **Bloom** imitates light scattering in a camera lens or eye:
    - Bright-pass: keep what exceeds 1.0, with a soft knee.
    - Downsample: six half-size levels, each made with a 13-tap filter.
-   - Upsample: each level adds a tent-blurred copy of the level below, back
-     up to the top. Strength 0.1.
+   - Upsample: each level adds 0.6 × a tent-blurred copy of the level below,
+     back up to the top. The factor keeps the widest blurs faint, so they
+     don't veil the shadow. Strength 0.1.
 3. **Tone map**: × exposure (E/Q keys), then the ACES filmic curve. Bright
    values roll off toward white instead of clipping.
 4. **sRGB encoding**: monitors expect sRGB values, not linear light. The star

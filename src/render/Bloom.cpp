@@ -5,6 +5,7 @@ namespace {
 constexpr int kLevels = 6;         // 960x540 -> 15x8 at the bottom
 constexpr float kThreshold = 1.0f; // HDR brightness where glow starts
 constexpr float kKnee = 0.5f;      // soft ramp below the threshold
+constexpr float kSpread = 0.6f;    // each level adds this much of the next
 
 void dispatch(const Shader& shader, glm::ivec2 size) {
     shader.dispatch(size);
@@ -43,9 +44,10 @@ const Texture2D& Bloom::apply(const Texture2D& hdr) {
         source = level.get();
     }
 
-    // Each level += blurred smaller level, back up to level 0
+    // Each level += kSpread * blurred smaller level, back up to level 0
     up_.use();
     up_.setInt("uSource", 0);
+    up_.setFloat("uSpread", kSpread);
     for (int i = kLevels - 2; i >= 0; --i) {
         levels_[i + 1]->bind(0);
         levels_[i]->bindImage(0, GL_READ_WRITE);
