@@ -262,7 +262,7 @@ T ∝ F^(1/4). It is zero at the ISCO (no torque there) and Newtonian
 the non-relativistic profile (8.17M) that Phase 4 used. The CPU passes x₀,
 the roots and the cᵢ to the shader.
 
-**Normalization.** Temperature 1 (4000 K for the color, which is artistic) is
+**Normalization.** Temperature 1 (3400 K for the color, which is artistic) is
 the peak of a non-spinning disk. Every spin uses that same scale, as if the
 gas flowed in at the same rate. Far out the disk looks the same at any spin.
 Spin lets the gas orbit deeper in the potential before falling in, so it
@@ -383,3 +383,5 @@ This part is rendering, not physics:
      up to the top. Strength 0.1.
 3. **Tone map**: × exposure (E/Q keys), then the ACES filmic curve. Bright
    values roll off toward white instead of clipping.
+4. **sRGB encoding**: monitors expect sRGB values, not linear light. The star
+   field is stored as sRGB too, and is decoded when sampled.

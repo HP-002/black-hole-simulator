@@ -4,9 +4,10 @@ Cubemap::Cubemap(const CubeFaces& faces) {
     glGenTextures(1, &texture_);
     glBindTexture(GL_TEXTURE_CUBE_MAP, texture_);
 
+    // sRGB: decoded to linear light when sampled
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (int f = 0; f < 6; ++f) {
-        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, GL_RGB8, faces.size,
+        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, GL_SRGB8, faces.size,
                      faces.size, 0, GL_RGB, GL_UNSIGNED_BYTE,
                      faces.rgb[f].data());
     }

@@ -10,7 +10,7 @@ namespace {
 
 constexpr float kStarSigma = 0.5f; // texels
 constexpr float kBandWidth = 0.12f;
-constexpr float kBandBrightness = 0.06f;
+constexpr float kBandBrightness = 0.16f;
 
 const glm::vec3 kBandNormal = glm::normalize(glm::vec3(0.3f, 1.0f, 0.2f));
 const glm::vec3 kBandColor(0.5f, 0.55f, 0.8f);
@@ -37,7 +37,7 @@ std::vector<Star> randomStars(int count, unsigned seed) {
                                   z);
 
         // Mostly dim, a few bright
-        const float brightness = 0.1f + 0.9f * std::pow(unit(rng), 4.0f);
+        const float brightness = 0.25f + 0.75f * std::pow(unit(rng), 4.0f);
         const glm::vec3 tint = glm::mix(kCoolStar, kHotStar, unit(rng));
         stars.push_back({direction, tint * brightness});
     }
