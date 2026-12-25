@@ -9,7 +9,7 @@
 #include "render/Texture2D.hpp"
 
 // Fly-through view: one bent light ray per pixel around a spinning black
-// hole, traced by a compute shader into an image, with a thin accretion disk
+// hole, traced by a compute shader into an image, with a gas disk
 class BlackHole3D {
   public:
     BlackHole3D();

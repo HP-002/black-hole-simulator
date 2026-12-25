@@ -31,8 +31,15 @@ uniform vec3 uGasLayers[2];
 // Mirrors physics/Kerr.cpp and physics/AccretionDisk.cpp
 const float kStepFraction = 0.05; // step length / r
 const int kMaxSteps = 500;
+const float kDiskAspect = 0.018; // scale height / r
+const float kDiskOpacity = 2.5; // optical depth away from the edges
+const float kInnerFade = 0.15;  // fade width / inner radius
+const float kOuterFade = 0.4;   // fade width / outer radius
+const float kSlabHeight = 3.0;  // gas beyond this many scale heights ignored
+const int kDiskSamples = 4;     // per ray step inside the gas
+const float kMinTransmittance = 0.005; // below: nothing behind shows
 const float kDiskPeakKelvin = 3400.0; // artistic; real disks emit X-rays
-const float kDiskBrightness = 0.5;
+const float kDiskBrightness = 0.35;
 const float kNoiseRadial = 2.0; // noise cells per rs, outwards
 const float kNoiseAround = 3.0; // noise-space circle radius
 const float kNoiseDepth = 1.0;  // density swing
@@ -120,10 +127,20 @@ float orbitTimeRate(float r) {
             sqrt(r * sqrtR - 3.0 * uMass * sqrtR + 2.0 * aSqrtM));
 }
 
-// Observed / emitted energy; lambda = L_y / E of the real photon
-float redshiftFactor(float r, float lambda, float cameraEnergy) {
-    return cameraEnergy /
-           (orbitTimeRate(r) * (1.0 - angularVelocity(r) * lambda));
+// Energy the gas measures / energy at infinity; lambda = L_y / E of the real
+// photon. Also the length the gas sees per unit affine parameter
+float gasEnergy(float r, float lambda) {
+    return orbitTimeRate(r) * (1.0 - angularVelocity(r) * lambda);
+}
+
+// Absorption per unit length, before clumps; see AccretionDisk::absorption
+float smoothAbsorption(float r, float y) {
+    float h = kDiskAspect * r;
+    float depth = kDiskOpacity *
+                  smoothstep(uDiskInner, (1.0 + kInnerFade) * uDiskInner, r) *
+                  (1.0 - smoothstep((1.0 - kOuterFade) * uDiskOuter,
+                                    uDiskOuter, r));
+    return depth * exp(-0.5 * y * y / (h * h)) / (h * 2.50662827);
 }
 
 // Approximate blackbody color (Tanner Helland fit)
@@ -184,31 +201,79 @@ float azimuth(vec3 hit, float r) {
 }
 
 // Gas clumps carried round at the local Keplerian rate
-float diskDensity(vec3 hit, float r) {
+float diskDensity(vec3 pos, float r) {
     float rs = 2.0 * uMass;
     float rate = angularVelocity(r) * rs; // rad per rs / c
-    float phi = azimuth(hit, r);
+    float phi = azimuth(pos, r);
+    // Circle in noise space: seamless in angle.
+    float circle = kNoiseAround;
     float swing = 0.0;
     for (int i = 0; i < 2; ++i) {
         // Subtract the turn since the pattern's birth to get the start angle
         float angle = phi - rate * uGasLayers[i].x;
-        // Circle in noise space: seamless in angle
         vec3 p = vec3(r / rs * kNoiseRadial + uGasLayers[i].z,
-                      kNoiseAround * cos(angle), kNoiseAround * sin(angle));
+                      circle * cos(angle), circle * sin(angle));
         swing += uGasLayers[i].y * (2.0 * fbm(p) - 1.0);
     }
     return max(1.0 + kNoiseDepth * swing, 0.0);
 }
 
-// Linear HDR radiance; tone mapped later
-vec3 diskColor(vec3 hit, float r, float lambda, float cameraEnergy) {
+// Radius the gas at pos orbits at: r of the equator point below it
+float orbitRadius(vec3 pos) {
+    float a = tracedA();
+    return sqrt(max(dot(pos.xz, pos.xz) - a * a, 0.0));
+}
+
+// Linear HDR radiance of opaque gas; tone mapped later
+vec3 gasColor(float r, float energy, float cameraEnergy) {
     // Positive in exact arithmetic, also for E < 0; max guards log, pow
-    float temperature =
-        max(redshiftFactor(r, lambda, cameraEnergy), 0.0) * diskTemperature(r);
+    float temperature = max(cameraEnergy / energy, 0.0) * diskTemperature(r);
     // Clamped: near the horizon the blueshift overflows half floats
     return min(blackbody(temperature * kDiskPeakKelvin) * kDiskBrightness *
-                   pow(temperature, 4.0) * diskDensity(hit, r),
+                   pow(temperature, 4.0),
                vec3(kMaxRadiance));
+}
+
+// Light the gas adds along one ray step, and how much it dims what is behind
+void crossGas(vec3 from, vec3 to, float dt, float lambda, float cameraEnergy,
+              inout vec3 light, inout float transmittance) {
+    // The step is short: a straight line will do. Clip it to the slab
+    float reach = max(orbitRadius(from), orbitRadius(to));
+    float top = kSlabHeight * kDiskAspect * min(reach, uDiskOuter);
+    float slope = to.y - from.y;
+    float t0 = 0.0;
+    float t1 = 1.0;
+    if (abs(slope) > 1e-6 * top) {
+        float ta = (-top - from.y) / slope;
+        float tb = (top - from.y) / slope;
+        t0 = max(min(ta, tb), 0.0);
+        t1 = min(max(ta, tb), 1.0);
+    } else if (abs(from.y) > top) {
+        return;
+    }
+    if (t0 >= t1 || reach <= uDiskInner) {
+        return;
+    }
+    float dl = dt * (t1 - t0) / float(kDiskSamples);
+    for (int i = 0; i < kDiskSamples; ++i) {
+        float t = mix(t0, t1, (float(i) + 0.5) / float(kDiskSamples));
+        vec3 pos = mix(from, to, t);
+        float r = orbitRadius(pos);
+        if (r <= uDiskInner || r >= uDiskOuter) {
+            continue;
+        }
+        float energy = gasEnergy(r, lambda);
+        // dt and energy both change sign for E < 0
+        float depth = smoothAbsorption(r, pos.y) * max(energy * dl, 0.0);
+        if (depth * transmittance < 1e-5) {
+            continue;
+        }
+        float density = diskDensity(pos, r);
+        float passed = exp(-depth * density);
+        light += transmittance * (1.0 - passed) * density *
+                 gasColor(r, energy, cameraEnergy);
+        transmittance *= passed;
+    }
 }
 
 // pos, mom: Kerr-Schild position and covariant momentum (E = 1) of the
@@ -217,19 +282,21 @@ vec3 diskColor(vec3 hit, float r, float lambda, float cameraEnergy) {
 vec3 trace(vec3 pos, vec3 mom, float cameraEnergy, float direction) {
     // Real photon: L_y / E = -(mom . d(pos)/d(phi))
     float lambda = -dot(mom, vec3(pos.z, 0.0, -pos.x));
-    float a = tracedA();
+    vec3 light = vec3(0.0);
+    float transmittance = 1.0;
 
     for (int i = 0; i < kMaxSteps; ++i) {
         vec3 p1, m1, p2, m2, p3, m3, p4, m4;
         float r, unused;
         derivative(pos, mom, p1, m1, r);
         if (r <= uHorizon) {
-            return vec3(0.0);
+            return light;
         }
         float distance = length(pos);
         if (distance >= uEscapeRadius && direction * dot(pos, p1) > 0.0) {
             // Level 0: no derivatives in divergent flow
-            return textureLod(uSkybox, normalize(direction * p1), 0.0).rgb;
+            vec3 sky = textureLod(uSkybox, normalize(direction * p1), 0.0).rgb;
+            return light + transmittance * sky;
         }
         float dt = direction * kStepFraction * distance / length(p1);
         derivative(pos + p1 * dt / 2.0, mom + m1 * dt / 2.0, p2, m2, unused);
@@ -239,17 +306,12 @@ vec3 trace(vec3 pos, vec3 mom, float cameraEnergy, float direction) {
         pos += (p1 + 2.0 * p2 + 2.0 * p3 + p4) * dt / 6.0;
         mom += (m1 + 2.0 * m2 + 2.0 * m3 + m4) * dt / 6.0;
 
-        // Crossed the disk plane (y = 0) this step
-        if (prev.y * pos.y <= 0.0 && prev.y != pos.y) {
-            vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
-            // In the equator r^2 = x^2 + z^2 - a^2
-            float rHit = sqrt(max(dot(hit.xz, hit.xz) - a * a, 0.0));
-            if (rHit >= uDiskInner && rHit <= uDiskOuter) {
-                return diskColor(hit, rHit, lambda, cameraEnergy);
-            }
+        crossGas(prev, pos, dt, lambda, cameraEnergy, light, transmittance);
+        if (transmittance < kMinTransmittance) {
+            return light;
         }
     }
-    return vec3(0.0); // still orbiting
+    return light; // still orbiting
 }
 
 void main() {
